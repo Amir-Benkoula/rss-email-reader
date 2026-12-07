@@ -17,14 +17,17 @@ class MicrosoftConfig {
 }
 
 class ConfigException implements Exception {
-  ConfigException(this.message);
+  ConfigException(this.message, {this.missingPassword = false});
   final String message;
+
+  /// APP_PASSWORD is not set yet (first launch).
+  final bool missingPassword;
   @override
   String toString() => message;
 }
 
-/// Server configuration, read from environment variables (and from an
-/// optional `.env` file in the working directory, see [Config.load]).
+/// Server configuration, read from environment variables and from an
+/// optional `.env` file (see [Config.load]).
 class Config {
   Config({
     required this.appPassword,
@@ -67,9 +70,20 @@ class Config {
   String get outlookRedirectUri =>
       '${publicUrl.replaceAll(RegExp(r'/+$'), '')}/api/outlook/callback';
 
-  static Config load({Map<String, String>? environment, String envFile = '.env'}) {
+  /// Reads the configuration. Relative paths (`.env`, `DB_PATH`, `WEB_DIR`)
+  /// are resolved against [baseDir], the working directory by default; a
+  /// `web` folder found there is served when `WEB_DIR` is not set.
+  static Config load({
+    Map<String, String>? environment,
+    String? baseDir,
+    String? envFile,
+  }) {
+    final base = baseDir ?? Directory.current.path;
+    String resolve(String path) =>
+        File(path).isAbsolute ? path : '$base${Platform.pathSeparator}$path';
+
     final env = <String, String>{
-      ..._readEnvFile(envFile),
+      ..._readEnvFile(envFile ?? resolve('.env')),
       ...(environment ?? Platform.environment),
     };
 
@@ -87,10 +101,15 @@ class Config {
     }
 
     final password = get('APP_PASSWORD');
-    if (password == null || password.length < 8) {
-      throw ConfigException(
-          'APP_PASSWORD manquant ou trop court (8 caractères minimum).');
+    if (password == null) {
+      throw ConfigException('APP_PASSWORD manquant.', missingPassword: true);
     }
+    if (password.length < 8) {
+      throw ConfigException('APP_PASSWORD trop court (8 caractères minimum).');
+    }
+
+    final webDir = get('WEB_DIR');
+    final defaultWeb = resolve('web');
 
     MicrosoftConfig? microsoft;
     final clientId = get('MS_CLIENT_ID');
@@ -108,14 +127,18 @@ class Config {
       appPassword: password,
       host: get('HOST') ?? '0.0.0.0',
       port: port,
-      dbPath: get('DB_PATH') ?? 'data/veille.db',
+      dbPath: resolve(get('DB_PATH') ?? 'data/veille.db'),
       publicUrl: get('PUBLIC_URL') ?? 'http://localhost:$port',
       corsOrigins: (get('CORS_ORIGINS') ?? '')
           .split(',')
           .map((o) => o.trim())
           .where((o) => o.isNotEmpty)
           .toList(),
-      webDir: get('WEB_DIR'),
+      webDir: webDir != null
+          ? resolve(webDir)
+          : (File('$defaultWeb${Platform.pathSeparator}index.html').existsSync()
+              ? defaultWeb
+              : null),
       refreshInterval: Duration(minutes: intValue('REFRESH_MINUTES', 20)),
       microsoft: microsoft,
       outlookFolder: get('OUTLOOK_FOLDER') ?? 'Newsletters',

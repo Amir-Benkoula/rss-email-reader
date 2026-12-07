@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../state/session.dart';
+import '../util/server_address.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.session});
@@ -29,6 +31,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    final invalid = validateServerAddress(_server.text);
+    if (invalid != null) {
+      setState(() => _error = invalid);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -70,12 +77,40 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _server,
                     keyboardType: TextInputType.url,
                     autocorrect: false,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Adresse du serveur',
-                      hintText: 'https://veille.mondomaine.fr',
-                      prefixIcon: Icon(Icons.dns_outlined),
-                      border: OutlineInputBorder(),
+                      hintText: kIsWeb
+                          ? 'https://veille.mondomaine.fr'
+                          : 'http://192.168.1.20:8080',
+                      helperText: kIsWeb
+                          ? null
+                          : "L'adresse « Depuis le téléphone » affichée par le serveur",
+                      helperMaxLines: 2,
+                      prefixIcon: const Icon(Icons.dns_outlined),
+                      border: const OutlineInputBorder(),
                     ),
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: _server,
+                    builder: (context, value, _) {
+                      final warning = cleartextWarning(value.text);
+                      if (warning == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.lock_open, size: 18, color: theme.colorScheme.error),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(warning,
+                                  style: theme.textTheme.bodySmall
+                                      ?.copyWith(color: theme.colorScheme.error)),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                   TextField(

@@ -1,0 +1,80 @@
+﻿VEILLE — SERVEUR
+================
+
+Ce dossier contient le serveur de Veille, avec l'application web.
+Il tourne sur votre ordinateur ; le téléphone s'y connecte par le Wi-Fi.
+
+
+1. LANCER LE SERVEUR
+
+Windows
+  Conseil : avant d'extraire le zip, faites clic droit dessus > Propriétés,
+  cochez « Débloquer » puis OK. Windows ne posera alors plus de questions.
+  Double-cliquez ensuite sur « Lancer Veille.bat ».
+  - Si Windows affiche « Windows a protégé votre ordinateur » :
+    « Informations complémentaires », puis « Exécuter quand même ».
+  - Si le pare-feu demande une autorisation : cochez « Réseaux privés » et
+    autorisez, sinon le téléphone ne pourra pas joindre le serveur.
+
+macOS
+  macOS bloque les programmes téléchargés qui ne sont pas signés par Apple.
+  Une seule fois :
+  1. Ouvrez l'app Terminal (Applications > Utilitaires).
+  2. Tapez  xattr -dr com.apple.quarantine  suivi d'une espace, glissez ce
+     dossier dans la fenêtre du Terminal, puis appuyez sur Entrée.
+  Double-cliquez ensuite sur « Lancer Veille.command ».
+  Si macOS demande d'accepter les connexions entrantes, acceptez.
+
+Linux
+  Dans un terminal, depuis ce dossier :  ./lancer-veille.sh
+
+
+2. PREMIER LANCEMENT
+
+Choisissez un mot de passe (8 caractères minimum, sans accents). Il protège
+l'application ; il est enregistré dans le fichier .env de ce dossier.
+
+La fenêtre affiche ensuite les adresses à utiliser, par exemple :
+
+  Sur cet ordinateur ........ http://localhost:8080
+  Depuis le téléphone ....... http://192.168.1.20:8080   (même Wi-Fi)
+
+- Sur l'ordinateur : ouvrez http://localhost:8080 dans votre navigateur.
+- Sur le téléphone, connecté au même Wi-Fi : dans l'app Veille, saisissez
+  l'adresse « Depuis le téléphone » et votre mot de passe.
+
+Laissez la fenêtre ouverte : la fermer arrête le serveur. Tant qu'il tourne,
+les flux sont rafraîchis toutes les 20 minutes.
+
+
+3. VOS DONNÉES
+
+- data/veille.db : abonnements, articles, lus et favoris, connexion Outlook ;
+- .env : la configuration (mot de passe, port, Outlook…), avec un modèle
+  commenté dans .env.example. Sur Mac, ces fichiers commençant par un point
+  sont masqués : Cmd + Maj + . dans le Finder les affiche.
+
+Pour installer une nouvelle version, gardez data et .env, remplacez le reste.
+
+
+4. NEWSLETTERS OUTLOOK
+
+Il faut d'abord déclarer l'application chez Microsoft (gratuit, une dizaine
+de minutes), puis renseigner MS_CLIENT_ID et MS_CLIENT_SECRET dans .env et
+relancer le serveur : voir docs/outlook.md.
+
+Le compte se connecte une seule fois, depuis le navigateur de cet ordinateur
+(http://localhost:8080, puis Réglages) : Microsoft renvoie vers
+http://localhost:8080, une adresse qui ne fonctionne qu'ici. Les newsletters
+apparaissent ensuite aussi sur le téléphone.
+
+
+EN CAS DE PROBLÈME
+
+- « Impossible d'écouter sur le port 8080 » : Veille tourne déjà, ou un autre
+  programme utilise ce port. Choisissez-en un autre avec PORT=8090 dans .env.
+- Le téléphone ne joint pas le serveur : vérifiez qu'il est sur le même Wi-Fi
+  que l'ordinateur et que le pare-feu autorise Veille. Certains réseaux
+  (Wi-Fi invité, réseau d'entreprise) isolent les appareils entre eux.
+- Mot de passe oublié : supprimez la ligne APP_PASSWORD du fichier .env et
+  relancez le serveur, qui en demandera un nouveau.

@@ -531,6 +531,29 @@ void main() {
     });
   });
 
+  test('Config.load resolves paths against the base directory', () {
+    final dir = Directory.systemTemp.createTempSync('veille');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/.env').writeAsStringSync('APP_PASSWORD="from file 123"\n');
+    final noWeb = Config.load(environment: {}, baseDir: dir.path);
+    expect(noWeb.appPassword, 'from file 123');
+    expect(noWeb.dbPath, '${dir.path}${Platform.pathSeparator}data/veille.db');
+    expect(noWeb.webDir, isNull);
+
+    Directory('${dir.path}/web').createSync();
+    File('${dir.path}/web/index.html').writeAsStringSync('<html></html>');
+    final withWeb = Config.load(environment: {'DB_PATH': '/abs/x.db'}, baseDir: dir.path);
+    expect(withWeb.webDir, '${dir.path}${Platform.pathSeparator}web');
+    expect(withWeb.dbPath, '/abs/x.db');
+
+    final missing = Directory.systemTemp.createTempSync('veille-empty');
+    addTearDown(() => missing.deleteSync(recursive: true));
+    expect(
+      () => Config.load(environment: {}, baseDir: missing.path),
+      throwsA(isA<ConfigException>().having((e) => e.missingPassword, 'missingPassword', isTrue)),
+    );
+  });
+
   test('Config.load validates and reads values', () {
     expect(() => Config.load(environment: {}, envFile: '/nonexistent'),
         throwsA(isA<ConfigException>()));

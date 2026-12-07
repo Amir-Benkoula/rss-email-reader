@@ -1,10 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The app talks to the Veille server. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Plain HTTP is allowed so that the app can reach a server on the home
+         network (http://192.168.x.x:8080); the login screen warns when such
+         an address is not local. -->
     <application
         android:label="Veille"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

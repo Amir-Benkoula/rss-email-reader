@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/reader_controller.dart';
+import '../util/server_address.dart';
 import '../util/time_format.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -280,6 +281,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     final lastSync = status.lastSyncAt;
+    // Microsoft only sends the sign-in back to the redirect address: when it
+    // is http://localhost, the sign-in must start on the server's computer.
+    final redirect = Uri.tryParse(status.redirectUri ?? '');
+    final here = Uri.tryParse(_api.baseUrl);
+    final signInOnServer = !status.connected &&
+        redirect != null &&
+        here != null &&
+        isLoopbackHost(redirect.host) &&
+        !isLoopbackHost(here.host);
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -326,6 +336,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           Text('Dernière synchronisation : ${formatRelative(lastSync)}',
               style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+        ],
+        if (signInOnServer) ...[
+          const SizedBox(height: 16),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.computer, size: 20, color: colors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Connectez le compte depuis le navigateur de l’ordinateur qui fait '
+                'tourner le serveur (${redirect.origin}) : Microsoft renvoie vers '
+                '${status.redirectUri}, une adresse qui ne fonctionne que sur cet '
+                'ordinateur. Les newsletters apparaîtront ensuite ici aussi.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ]),
         ],
         const SizedBox(height: 16),
         Wrap(spacing: 12, runSpacing: 8, children: [

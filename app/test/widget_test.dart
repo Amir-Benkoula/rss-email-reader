@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:veille_app/api/api_client.dart';
+import 'package:veille_app/state/session.dart';
 import 'package:veille_app/ui/home_screen.dart';
+import 'package:veille_app/ui/login_screen.dart';
 import 'package:veille_app/util/time_format.dart';
 
 /// In-memory stand-in for the server API.
@@ -120,6 +123,26 @@ void main() {
     expect(find.textContaining('complet', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('the login screen checks the server address', (tester) async {
+    final session = Session(preferences: _UnusedPreferences());
+    await tester.pumpWidget(MaterialApp(home: LoginScreen(session: session)));
+    expect(find.text("L'adresse « Depuis le téléphone » affichée par le serveur"),
+        findsOneWidget);
+
+    await tester.tap(find.text('Se connecter'));
+    await tester.pump();
+    expect(find.text("Saisissez l'adresse du serveur."), findsOneWidget);
+
+    final address = find.byType(TextField).first;
+    await tester.enterText(address, 'http://veille.example.org');
+    await tester.pump();
+    expect(find.textContaining('Connexion non chiffrée'), findsOneWidget);
+
+    await tester.enterText(address, '192.168.1.20:8080');
+    await tester.pump();
+    expect(find.textContaining('Connexion non chiffrée'), findsNothing);
+  });
+
   testWidgets('an expired session logs out', (tester) async {
     final server = FakeServer();
     final api = ApiClient('http://server.test', token: 'wrong', client: server.client);
@@ -151,3 +174,6 @@ void main() {
     expect(formatFull(DateTime(2024, 12, 2, 9, 5)), 'lundi 2 décembre 2024 à 09:05');
   });
 }
+
+/// Preferences the login screen must not touch before signing in.
+class _UnusedPreferences extends Fake implements SharedPreferencesAsync {}

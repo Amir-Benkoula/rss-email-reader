@@ -1,0 +1,188 @@
+# Construit l'APK Android et le serveur prêt à lancer (Windows, macOS, Linux),
+# puis les dépose dans un brouillon de release « Build de test », visible
+# seulement des personnes qui ont accès en écriture au dépôt.
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.2
+  DART_VERSION: 3.14.2
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Serveur
+        working-directory: server
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: Application
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  android:
+    name: APK Android
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # Même clé de signature d'un build à l'autre, pour que les nouvelles
+      # versions s'installent par-dessus l'ancienne.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore
+      - name: Build
+        working-directory: app
+        run: flutter build apk --release
+      - run: cp app/build/app/outputs/flutter-apk/app-release.apk veille-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veille-android
+          path: veille-android.apk
+          if-no-files-found: error
+
+  web:
+    name: Application web
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build
+        working-directory: app
+        # Tout est servi par le serveur, sans dépendre d'un CDN.
+        run: flutter build web --release --no-web-resources-cdn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veille-web
+          path: app/build/web
+          if-no-files-found: error
+
+  server:
+    name: Serveur ${{ matrix.system }}
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, os: ubuntu-latest }
+          - { system: windows, os: windows-latest }
+          - { system: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ZIP: veille-serveur-${{ matrix.system }}.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: veille-web
+          path: web-build
+      - name: Compilation
+        working-directory: server
+        run: |
+          dart pub get
+          dart build cli -t bin/veille_server.dart -o ../server-build
+      - name: Paquet
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          "$py" server/packaging/package.py server-build/bundle web-build ${{ matrix.system }} "$ZIP"
+      - name: Essai du paquet
+        run: |
+          mkdir smoke && cd smoke
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -m zipfile -e "../$ZIP" .
+            exe=bin/veille_server.exe
+          else
+            unzip -q "../$ZIP"
+            exe=bin/veille_server
+          fi
+          cd Veille
+          APP_PASSWORD=essai-du-paquet PORT=8181 "./$exe" > ../server.log 2>&1 &
+          pid=$!
+          health= web= login=
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8181/api/health > /dev/null 2>&1; then health=ok; break; fi
+            sleep 1
+          done
+          if curl -fsS -o ../index.html http://127.0.0.1:8181/ && grep -q flutter ../index.html; then web=ok; fi
+          if curl -fsS -o /dev/null -X POST -H 'Content-Type: application/json' \
+              -d '{"password":"essai-du-paquet"}' http://127.0.0.1:8181/api/auth/login; then login=ok; fi
+          kill "$pid" 2>/dev/null || true
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM veille_server.exe > /dev/null 2>&1 || true; fi
+          cat ../server.log
+          echo "santé : ${health:-ÉCHEC}, application web : ${web:-ÉCHEC}, connexion : ${login:-ÉCHEC}"
+          [ -n "$health" ] && [ -n "$web" ] && [ -n "$login" ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veille-serveur-${{ matrix.system }}
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+
+  release:
+    name: Brouillon de release
+    needs: [android, server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publication en brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Un seul brouillon à la fois : les précédents sont supprimés.
+          gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft and .name == "Build de test") | .id' |
+          while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
+          gh release create "build-$GITHUB_RUN_NUMBER" \
+            --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Build de test" \
+            --notes "Construit depuis ${GITHUB_SHA::7} ($GITHUB_REF_NAME). Mode d'emploi : LISEZMOI.txt dans le paquet du serveur." \
+            dist/veille-android/veille-android.apk \
+            dist/veille-serveur-*/veille-serveur-*.zip

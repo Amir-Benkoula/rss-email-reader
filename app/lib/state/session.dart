@@ -20,12 +20,12 @@ class Session extends ChangeNotifier {
 
   /// Address suggested on the login screen: `--dart-define=API_URL=...`,
   /// else the origin of the page on the web (the server serves the app),
-  /// else the host machine as seen from the Android emulator.
+  /// else nothing: on a phone, the address is the one the server displays.
   static String defaultServerUrl() {
     const fromEnvironment = String.fromEnvironment('API_URL');
     if (fromEnvironment.isNotEmpty) return fromEnvironment;
     if (kIsWeb) return Uri.base.origin;
-    return 'http://10.0.2.2:8080';
+    return '';
   }
 
   Future<void> load() async {

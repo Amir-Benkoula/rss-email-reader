@@ -42,7 +42,8 @@ L'accès demandé est en **lecture seule** :
 
 ## 2. Configurer le serveur
 
-Dans `server/.env` :
+Dans le fichier `.env` du serveur (dossier `server/`, ou à côté de « Lancer
+Veille » dans le paquet prêt à lancer) :
 
 ```env
 MS_CLIENT_ID=00000000-0000-0000-0000-000000000000
