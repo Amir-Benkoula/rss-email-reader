@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:logging/logging.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:veille_server/veille_server.dart';
@@ -23,7 +23,11 @@ Future<void> main(List<String> args) async {
     exit(64);
   }
 
-  final client = http.Client();
+  // Honours HTTPS_PROXY / NO_PROXY when they are set.
+  final client = IOClient(HttpClient()
+    ..findProxy = HttpClient.findProxyFromEnvironment
+    ..connectionTimeout = const Duration(seconds: 20)
+    ..idleTimeout = const Duration(seconds: 15));
   final store = Store.open(config.dbPath);
   final outlook = OutlookService(store: store, config: config, client: client);
   final feeds = FeedService(

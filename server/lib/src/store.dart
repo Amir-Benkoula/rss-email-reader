@@ -212,7 +212,8 @@ class Store {
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS items (
-        id INTEGER PRIMARY KEY,
+        -- AUTOINCREMENT: ids never go back, "mark all read up to" relies on it.
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
         guid TEXT NOT NULL,
         title TEXT NOT NULL,
